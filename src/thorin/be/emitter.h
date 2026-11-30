@@ -81,7 +81,7 @@ protected:
     }
 
     void queue_scope(Continuation* entry) {
-        if (entry->has_body())
+        if (entry->body())
             scopes_to_emit_.push(entry);
     }
 

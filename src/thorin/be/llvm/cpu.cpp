@@ -16,8 +16,10 @@ CPUCodeGen::CPUCodeGen(Thorin& thorin, int opt, bool debug, std::string& target_
     auto cpu_str    = llvm::sys::getHostCPUName();
     std::string features_str;
     auto features = llvm::sys::getHostCPUFeatures();
-    for (auto& feature : features)
-        features_str += (feature.getValue() ? "+" : "-") + feature.getKey().str() + ",";
+    for (auto& feature : features) {
+        features_str += (features_str == "" ? "" : ",");
+        features_str += (feature.getValue() ? "+" : "-") + feature.getKey().str();
+    }
 
     if (!target_triple.empty() && !target_cpu.empty()) {
         llvm::InitializeAllTargets();

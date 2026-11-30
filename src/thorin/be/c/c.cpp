@@ -389,11 +389,16 @@ std::string CCodeGen::convert(const Type* type) {
             s.fmt("\b\n}} {};\n", name);
         }
     } else if (auto extern_type = type->isa<ExternType>()) {
-        types_[extern_type] = name = extern_type->name().str();
-        assert(extern_type->num_ops() == 1 && "External type in C backend unsupported.");
-        auto first_arg = extern_type->op(0);
-        assert(first_arg->isa<DefiniteArray>() && "Only strings as argument.");
-        s.fmt("typedef {} {};\n", first_arg->as<DefiniteArray>()->as_string(), name);
+        if (extern_type->name() == "c.typedef") {
+            types_[extern_type] = name = extern_type->unique_name();
+            assert(extern_type->num_ops() == 1 && "External type in C backend unsupported.");
+            auto first_arg = extern_type->op(0);
+            assert(first_arg->isa<DefiniteArray>() && "Only strings as argument.");
+            s.fmt("typedef {} {};\n", first_arg->as<DefiniteArray>()->as_string(), name);
+        } else {
+            world().edef(extern_type, "unsupported extern_type");
+            s.fmt("/* unsupported */");
+        }
     } else {
         THORIN_UNREACHABLE;
     }
@@ -992,8 +997,11 @@ void CCodeGen::emit_epilogue(Continuation* cont) {
         } else {
             THORIN_UNREACHABLE;
         }
-    } else { // function/closure call
-        auto callee_type = body->callee()->type()->as<FnType>();
+    } else if (auto callee = body->callee()->isa_nom<Continuation>()) { // function/closure call
+        if (callee->has_body())
+            queue_scope(callee); // Make sure the function body is being emitted as well.
+
+        auto callee_type = callee->type()->as<FnType>();
         const Def* ret_arg = body->ret_arg();
 
         std::vector<std::string> args;
@@ -1209,7 +1217,10 @@ std::string CCodeGen::emit_def(BB* bb, const Def* def) {
                 bb->body.fmt("{}_u.src = {};\n", name, src);
                 bb->body.fmt("{} = {}_u.dst;\n", name, name);
             } else {
-                bb->body.fmt("memcpy(&{}, &{}, sizeof({}));\n", name, src, name);
+                bb->body.fmt("{{\t\n");
+                bb->body.fmt("{} {}_src = {};\n", s_t, name, src);
+                bb->body.fmt("memcpy(&{}, &{}_src, sizeof({}));\b\n", name, name, name);
+                bb->body.fmt("}}\n");
                 use_memcpy_ = true;
             }
             return name;
